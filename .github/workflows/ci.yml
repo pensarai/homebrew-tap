@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  # `brew install apex` trusts Formula/apex.rb for what to download and its
+  # sha256. Fails unless every url is an asset of apex's v<version> release and
+  # each sha256 matches the downloaded file, checksums.txt and the asset's
+  # build provenance attestation (when the release has checksums.txt).
+  check-formula:
+    name: check-formula
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Lint the scripts
+        run: shellcheck scripts/*.sh
+      - name: Check Formula/apex.rb against apex's release
+        env:
+          # Reads apex's public release and attestations; grants nothing here.
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-formula.sh Formula/apex.rb
+      - name: Test that the check rejects broken formulas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-formula.test.sh
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Audit workflows
+        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          # The zizmor release this action commit bundles, installed from its
+          # hash-locked requirements (1.32.0 at v0.8.1). The action installs
+          # only versions it bundles a lock for, so zizmor moves with the
+          # action SHA: no `# renovate:` comment here.
+          version: latest
+          # Pedantic reports an image pinned to a tag instead of a digest.
+          persona: pedantic
+          advanced-security: false
+          annotations: true
