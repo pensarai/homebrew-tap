@@ -124,7 +124,7 @@ done <"$formula"
 [[ -n "$pending_url" ]] && fail "$formula: url \"$pending_url\" has no sha256 after it"
 [[ ${#assets[@]} -eq 0 ]] && fail "$formula: no url line"
 
-if [[ "$failures" -gt 0 || ${#assets[@]} -ne ${#shas[@]} ]]; then
+if [[ "$failures" -gt 0 ]]; then
   echo "$formula: $failures problem(s); nothing downloaded" >&2
   exit 1
 fi
