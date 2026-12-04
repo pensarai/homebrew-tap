@@ -12,6 +12,18 @@
 - **No `# renovate:` comment on zizmor-action's `version:`.** `zizmor-action` installs only the zizmor versions its commit bundles a hash lock for, so its `version:` is `latest`, which resolves to that bundled lock, and zizmor moves with the action SHA. A `# renovate:` comment there would propose a zizmor release the pinned action cannot install.
 - **Check locally** with `GH_TOKEN=$(gh auth token) zizmor --pedantic .`.
 
+## Advisories in what is already merged — the daily scan
+
+A pinned action that was clean when it merged can get an advisory later. PRs run zizmor offline, so `.github/workflows/security-daily.yml` audits every workflow every morning (cron `0 14 * * *`: 9am EST, 10am EDT), and on `workflow_dispatch`. This repo has no lockfile, so there is no OSV scan.
+
+- **What it runs**: zizmor with its online audits (a pinned action with a known advisory, an impostor commit, a version comment that does not match its SHA), from the release binary pinned in the workflow and checked against its SHA-256.
+- **PRs stay offline.** `ci.yml` sets `online-audits: false`, so a new advisory on a pinned action does not turn every PR red.
+- **The run is the record; nothing is posted anywhere.** It fails on any zizmor finding, or when the audit did not complete (zizmor errored, timed out, was cancelled or never started); the `report` job says which.
+- **This repo is public, so the run is redacted.** Its logs and summary show only pass or fail and a count, and it keeps no findings artifact. **Never write a finding into an issue, a PR, a commit message or a log.**
+- **The detail, locally**: `GH_TOKEN=$(gh auth token) zizmor --pedantic .` (`--format json` for JSON) runs the same audit in a checkout, with zizmor at the version pinned in `security-daily.yml`.
+- **It blocks nothing**: not PRs, not the formula.
+- **Fixing a finding**: a flagged action is fixed by opening its update from Renovate's dependency dashboard, since SHA-pinned actions get no security fast-track; any other finding by fixing the workflow as the audit describes. An ignore follows the rule above: it says why the finding is safe, and needs a review.
+
 ## Upgrades — Renovate
 
 The Renovate bot opens a PR for every action pin it can update. Its config is in two places:
