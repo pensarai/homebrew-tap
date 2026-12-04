@@ -1,0 +1,121 @@
+# Daily security scan
+# ===================
+# Finds a new advisory against a workflow already merged: zizmor with its
+# online audits, which PRs skip (a pinned action with a known advisory, an
+# impostor commit, a version comment that does not match its SHA). This repo
+# has no lockfile, so there is no OSV scan, and no images.
+#
+# The run is the record; nothing is posted anywhere. It fails on any zizmor
+# finding, or when the audit did not complete. This repo is public, so anyone
+# can read its Actions logs and summaries: the run shows only pass or fail and
+# a count, and keeps no findings artifact. The detail comes from running the
+# audit locally: `GH_TOKEN=$(gh auth token) zizmor --pedantic --format json .`
+# Nothing here blocks a PR. No secrets: zizmor reads advisories with the run's
+# GITHUB_TOKEN.
+#
+# Ported from pensarai/console's security-daily.yml, security-scan.yml and
+# security-report.yml in their redacted mode, cut down to the zizmor job and
+# written in shell because this repo has no Bun.
+# Rules: docs/agents/github-actions.md.
+
+name: Daily security scan
+
+on:
+  schedule:
+    # 9am Eastern in winter (EST), 10am in summer (EDT): GitHub cron is UTC and
+    # ignores DST. A finding then arrives with the working day ahead.
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: security-daily
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # The release binary, not zizmor-action: the action prints no JSON
+      # outside SARIF upload. Checked against the SHA-256 GitHub records for
+      # the release asset before it runs. ci.yml's offline audit runs the
+      # release zizmor-action bundles; Renovate moves both.
+      - name: Install zizmor
+        env:
+          # renovate: datasource=github-release-attachments depName=zizmorcore/zizmor
+          ZIZMOR_VERSION: v1.32.0
+          ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/zizmor-bin"
+          mkdir -p "$bin"
+          curl -fsSL -o "$RUNNER_TEMP/zizmor.tar.gz" \
+            "https://github.com/zizmorcore/zizmor/releases/download/${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${ZIZMOR_SHA256}  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$bin" zizmor
+          echo "$bin" >> "$GITHUB_PATH"
+      # Prints only pass or fail and the count. zizmor's JSON and its log name
+      # files and findings, so neither is printed or kept, unless zizmor fails
+      # without a verdict: then its log, which names only the files it audits
+      # and the error, says why.
+      - name: Audit workflows, online
+        env:
+          # Reads public advisories and action repos; grants nothing here.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          status=0
+          zizmor --pedantic --format json . > "$RUNNER_TEMP/zizmor.json" 2> "$RUNNER_TEMP/zizmor.log" || status=$?
+          # 0 is clean and 10-14 are findings by severity; anything else is a
+          # failed run.
+          if [ "$status" -ne 0 ] && { [ "$status" -lt 10 ] || [ "$status" -gt 14 ]; }; then
+            cat "$RUNNER_TEMP/zizmor.log" >&2
+            echo "### zizmor online audit: did not complete" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=zizmor failed::zizmor exited $status without a verdict."
+            exit 1
+          fi
+          count=$(jq length "$RUNNER_TEMP/zizmor.json")
+          echo "### zizmor online audit: $([ "$count" -eq 0 ] && echo pass || echo fail), $count findings" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -ne 0 ]; then
+            echo "::error title=zizmor online audit failed::$count findings. This repository's Actions output is public, so the details are left out. Run \`GH_TOKEN=\$(gh auth token) zizmor --pedantic .\` (docs/agents/github-actions.md) to see them."
+          fi
+          [ "$count" -eq 0 ]
+
+  # Runs whatever the audit concluded, so an audit that was cancelled, timed
+  # out or never started fails the run as well as one that found something.
+  report:
+    name: report
+    needs: [zizmor]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Report the result
+        env:
+          ZIZMOR_RESULT: ${{ needs.zizmor.result }}
+        run: |
+          set -euo pipefail
+          if [ "$ZIZMOR_RESULT" = success ]; then verdict=pass; else verdict=fail; fi
+          {
+            echo "## Security scan: $verdict"
+            echo
+            echo '| Scan | Result |'
+            echo '| --- | --- |'
+            echo "| zizmor | $verdict |"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$verdict" = fail ]; then
+            echo "This repository's Actions output is public, so the details are left out. The zizmor job's own summary has its count. See docs/agents/github-actions.md for the local command." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Security scan failed::The zizmor online audit did not pass (job result: $ZIZMOR_RESULT): a finding, or an audit that did not complete. Run \`GH_TOKEN=\$(gh auth token) zizmor --pedantic .\` to see the findings."
+            exit 1
+          fi
