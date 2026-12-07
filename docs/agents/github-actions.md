@@ -14,7 +14,7 @@
 
 ## Advisories in what is already merged — the daily scan
 
-A pinned action that was clean when it merged can get an advisory later. PRs run zizmor offline, so `.github/workflows/security-daily.yml` audits every workflow every morning (cron `0 14 * * *`: 9am EST, 10am EDT), and on `workflow_dispatch`. This repo has no lockfile, so there is no OSV scan.
+A pinned action that was clean when it merged can get an advisory later. PRs run zizmor offline, so `.github/workflows/security-daily.yml` audits every workflow every morning (cron `52 13 * * *`: 8:52am EST, 9:52am EDT), and on `workflow_dispatch`. This repo has no lockfile, so there is no OSV scan.
 
 - **What it runs**: zizmor with its online audits (a pinned action with a known advisory, an impostor commit, a version comment that does not match its SHA), from the release binary pinned in the workflow and checked against its SHA-256.
 - **PRs stay offline.** `ci.yml` sets `online-audits: false`, so a new advisory on a pinned action does not turn every PR red.
