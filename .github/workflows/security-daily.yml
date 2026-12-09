@@ -74,7 +74,7 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          zizmor --pedantic --format json . > "$RUNNER_TEMP/zizmor.json" 2> "$RUNNER_TEMP/zizmor.log" || status=$?
+          zizmor --pedantic --strict-collection --format json . > "$RUNNER_TEMP/zizmor.json" 2> "$RUNNER_TEMP/zizmor.log" || status=$?
           # 0 is clean and 10-14 are findings by severity; anything else is a
           # failed run.
           if [ "$status" -ne 0 ] && { [ "$status" -lt 10 ] || [ "$status" -gt 14 ]; }; then
