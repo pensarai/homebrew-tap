@@ -29,7 +29,8 @@ A pinned action that was clean when it merged can get an advisory later. PRs run
 The Renovate bot opens a PR for every action pin it can update. Its config is in two places:
 
 - **The shared preset, [`pensarai/renovate-config`](https://github.com/pensarai/renovate-config) (`default.json5`), is the policy for every Pensar repo**: the release-age wait, no auto-merge, exact pins and digests, security fixes and the dependency dashboard. **Change policy there, in a PR to that repo.** The repo is public, so it holds no secrets and nothing specific to one repo.
-- **[`.github/renovate.json5`](../../.github/renovate.json5) is this repo's own**: it extends the preset as `github>pensarai/renovate-config:default.json5` and adds only what is specific to this repo. It turns off Renovate's `homebrew` manager, because `Formula/apex.rb` is written by apex's release workflow, never by a PR here.
+- **This repo is public, so it also extends `public.json5`**, after `default.json5`. Security PRs still open at once with their `[SECURITY]` title, branch and release notes, but their body carries no copied advisory text. The preset forces the settings under `vulnerabilityAlerts`, so a repo-level `prBodyNotes` would not show on security PRs.
+- **[`.github/renovate.json5`](../../.github/renovate.json5) is this repo's own**: it extends the presets as `github>pensarai/renovate-config:default.json5` then `github>pensarai/renovate-config:public.json5`, in that order, and adds only what is specific to this repo. It turns off Renovate's `homebrew` manager, because `Formula/apex.rb` is written by apex's release workflow, never by a PR here.
 
 An upgrade is a reviewed change of its own, so a stale pin is fixed through the bot, not alongside unrelated work.
 
