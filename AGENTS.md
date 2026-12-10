@@ -15,6 +15,7 @@ The facts shared skills and agents read to work in this repo.
 | Validation | As in CI: `scripts/check-formula.sh`, `scripts/check-formula.test.sh`, `shellcheck scripts/*.sh`, `zizmor --pedantic .` |
 | Format     | None. No formatter is configured                                                                                        |
 | Worktrees  | `../homebrew-tap-worktrees/<branch>` beside the main checkout, with each `/` in the branch name replaced by `-`          |
+| Review     | [`REVIEW.md`](REVIEW.md): what reviewers and review agents check and how they report it                                  |
 
 ## Non-negotiables
 
@@ -45,3 +46,7 @@ Rules that apply to one area or one kind of change live in `docs/agents/<topic>.
 | `scripts/check-formula.sh`, `scripts/check-formula.test.sh` | [`formula-check.md`](docs/agents/formula-check.md)                                               |
 | `Formula/apex.rb`                                           | Nothing here: it is written by apex's release workflow (see [Non-negotiables](#non-negotiables)) |
 | `.github/`, including `.github/renovate.json5`              | [`github-actions.md`](docs/agents/github-actions.md)                                             |
+
+## Review guidelines
+
+When you review a pull request in this repo, or are asked to, follow [`REVIEW.md`](REVIEW.md): what to report, the P1–P3 severities, how to review code behind a feature flag, and the comment format. It applies to every reviewer, Codex included.
