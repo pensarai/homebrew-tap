@@ -168,7 +168,7 @@ for i in "${!assets[@]}"; do
     listed=$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1 }' "$work/checksums.txt")
     if [[ -z "$listed" ]]; then
       fail "$name: no line in checksums.txt"
-    elif [[ "$(wc -l <<<"$listed" | tr -d ' ')" -ne 1 ]]; then
+    elif [[ "$(wc -l <<<"$listed")" -ne 1 ]]; then
       fail "$name: more than one line in checksums.txt"
     elif [[ "$listed" != "$want" ]]; then
       fail "$name: formula sha256 $want, checksums.txt $listed"
