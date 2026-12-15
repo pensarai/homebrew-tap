@@ -1,6 +1,6 @@
 # GitHub Actions
 
-**When this applies:** changing anything under `.github/` (the workflows and `.github/renovate.json5`), or reviewing a Renovate PR.
+**When this applies:** changing anything under `.github/` (the workflows and `.github/renovate.json5`) or `scripts/shellcheck.sh`, or reviewing a Renovate PR.
 
 ## GitHub Actions — pinned to a commit SHA
 
@@ -8,6 +8,7 @@
 - **Permissions start empty.** Every workflow sets `permissions: {}`, and each job lists only what it uses. A write, `id-token` or non-`contents` grant carries a comment saying what needs it.
 - **Checkouts set `persist-credentials: false`.**
 - **Expressions never go inside a script.** Pass `${{ … }}` values to `run:` steps through `env:` and quote them.
+- **Workflows and shell scripts are linted for correctness** by the `shell-and-workflow-lint` job in `ci.yml`: actionlint on every workflow (including the scripts in `run:` steps), and shellcheck at warning severity on every tracked shell script (`scripts/shellcheck.sh`: each `*.sh`, and any file with a shell shebang). Both are release binaries pinned in the job and checked against their SHA-256 before they run; Renovate moves them. Run both locally with `actionlint` and `scripts/shellcheck.sh`, at the versions pinned there. zizmor covers workflow security; this job covers correctness.
 - **Never disable an audit or add a zizmor ignore to get a check green.** An ignore says why the finding is safe, and needs a review.
 - **No `# renovate:` comment on zizmor-action's `version:`.** `zizmor-action` installs only the zizmor versions its commit bundles a hash lock for, so its `version:` is `latest`, which resolves to that bundled lock, and zizmor moves with the action SHA. A `# renovate:` comment there would propose a zizmor release the pinned action cannot install.
 - **Check locally** with `GH_TOKEN=$(gh auth token) zizmor --pedantic .`.

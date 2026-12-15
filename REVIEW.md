@@ -9,7 +9,7 @@ This file says what to look for and how to report it. The rules themselves live 
 - **Report only what the change introduces.** A defect in code the PR did not touch is out of scope. The exception is new code that makes an old defect reachable, depends on it, or ignores an existing contract. Then report it against the new line and name the old behavior it exposes.
 - **Say how sure you are.** Mark a finding _verified_ when you traced both the defect and the path that triggers it. Mark it _theoretical_ when you did not.
 - **Don't repeat the PR discussion.** Skip a finding already raised, fixed or declined in a thread, including resolved threads. Raise it again only with new evidence or when the fix does not cover it.
-- **Skip what CI already enforces.** `shellcheck`, `check-formula.sh` (the formula's URLs and checksums against apex's release), `check-formula.test.sh` and `zizmor --pedantic` all fail the build on their own. Spend the review on what no check can see: intent, a check that now accepts more than it should, failure paths and missing test cases.
+- **Skip what CI already enforces.** `shellcheck` and `actionlint`, `check-formula.sh` (the formula's URLs and checksums against apex's release), `check-formula.test.sh` and `zizmor --pedantic` all fail the build on their own. Spend the review on what no check can see: intent, a check that now accepts more than it should, failure paths and missing test cases.
 - **No praise and no summary of the diff.**
 
 ## Severity
