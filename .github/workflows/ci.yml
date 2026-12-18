@@ -27,15 +27,27 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Check Formula/apex.rb against apex's release
+      - name: Check the release and test broken formulas
         env:
           # Reads apex's public release and attestations; grants nothing here.
           GH_TOKEN: ${{ github.token }}
-        run: scripts/check-formula.sh Formula/apex.rb
-      - name: Test that the check rejects broken formulas
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/check-formula.test.sh
+        run: |
+          scripts/check-formula.sh Formula/apex.rb >"$RUNNER_TEMP/check-formula.log" 2>&1 &
+          formula_pid=$!
+          scripts/check-formula.test.sh >"$RUNNER_TEMP/check-formula-test.log" 2>&1 &
+          test_pid=$!
+
+          status=0
+          wait "$formula_pid" || status=1
+          echo "::group::Check Formula/apex.rb against apex's release"
+          cat "$RUNNER_TEMP/check-formula.log"
+          echo "::endgroup::"
+
+          wait "$test_pid" || status=1
+          echo "::group::Test that the check rejects broken formulas"
+          cat "$RUNNER_TEMP/check-formula-test.log"
+          echo "::endgroup::"
+          exit "$status"
 
   # Shell scripts with shellcheck, and workflows with actionlint (expressions,
   # `needs:`, inputs, and the scripts in `run:` steps through shellcheck).
