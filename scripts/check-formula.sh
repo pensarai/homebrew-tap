@@ -147,6 +147,13 @@ else
   echo "checksums.txt: not in the release; checking sha256 only"
 fi
 
+verify_attestation() {
+  local file="$1" cache_dir="$2"
+  # Parallel gh processes must not refresh the same Sigstore cache.
+  XDG_CACHE_HOME="$cache_dir" gh attestation verify "$file" \
+    --repo "$REPO" --signer-workflow "$SIGNER_WORKFLOW" >/dev/null
+}
+
 check_asset() {
   local i="$1" name="$2" want="$3"
   local file="$work/asset-$i/$name" got listed failures=0
@@ -175,7 +182,7 @@ check_asset() {
       echo "OK   $name matches checksums.txt"
     fi
 
-    if gh attestation verify "$file" --repo "$REPO" --signer-workflow "$SIGNER_WORKFLOW" >/dev/null; then
+    if verify_attestation "$file" "$work/asset-$i/cache"; then
       echo "OK   $name attestation"
     else
       fail "$name: gh attestation verify failed"
@@ -196,7 +203,7 @@ for i in "${!asset_pids[@]}"; do
 done
 
 if $has_checksums; then
-  if gh attestation verify "$work/checksums.txt" --repo "$REPO" --signer-workflow "$SIGNER_WORKFLOW" >/dev/null; then
+  if verify_attestation "$work/checksums.txt" "$work/checksums-cache"; then
     echo "OK   checksums.txt attestation"
   else
     fail "checksums.txt: gh attestation verify failed"
