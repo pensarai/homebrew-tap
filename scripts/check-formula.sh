@@ -135,7 +135,6 @@ echo "Formula: apex $version, ${#assets[@]} asset(s) from $prefix"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/assets"
 
 release_assets=$(gh release view "v${version}" --repo "$REPO" --json assets --jq '.assets[].name')
 has_checksums=false
@@ -148,14 +147,14 @@ else
   echo "checksums.txt: not in the release; checking sha256 only"
 fi
 
-for i in "${!assets[@]}"; do
-  name="${assets[$i]}"
-  want="${shas[$i]}"
-  file="$work/assets/$name"
+check_asset() {
+  local i="$1" name="$2" want="$3"
+  local file="$work/asset-$i/$name" got listed failures=0
+  mkdir "$work/asset-$i"
 
   if ! download "${prefix}${name}" "$file"; then
     fail "$name: download failed"
-    continue
+    return 1
   fi
   got=$(sha256_of "$file")
   if [[ "$got" != "$want" ]]; then
@@ -182,6 +181,18 @@ for i in "${!assets[@]}"; do
       fail "$name: gh attestation verify failed"
     fi
   fi
+  return "$failures"
+}
+
+asset_pids=()
+for i in "${!assets[@]}"; do
+  check_asset "$i" "${assets[$i]}" "${shas[$i]}" >"$work/asset-$i.log" 2>&1 &
+  asset_pids+=("$!")
+done
+
+for i in "${!asset_pids[@]}"; do
+  wait "${asset_pids[$i]}" || failures=$((failures + $?))
+  cat "$work/asset-$i.log"
 done
 
 if $has_checksums; then
