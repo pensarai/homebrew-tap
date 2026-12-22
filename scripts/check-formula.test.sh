@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs scripts/check-formula.sh against broken copies of Formula/apex.rb and
-# fails unless it rejects each one. Shape failures stop before any download;
-# the wrong-sha256 case downloads the release's assets.
+# fails unless it rejects each one. The wrong-sha256 case uses a local release
+# fixture.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -69,8 +69,34 @@ expect_reject resource "downloads only its url assets" \
   awk '{ print } /^[[:space:]]*license[[:space:]]/ { print "  resource \"x\" do"; print "  end" }'
 expect_reject two-versions "expected one version line" \
   awk '{ print } /^[[:space:]]*version[[:space:]]/ { print "  version \"0.0.1\"" }'
-expect_reject wrong-sha256 "formula sha256" \
-  replace_first "$first_sha" "$(printf '0%.0s' {1..64})"
+
+mkdir "$work/bin"
+cat >"$work/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == 'release view v1.2.3 --repo pensarai/apex --json assets --jq .assets[].name' ]] || exit 1
+printf '%s\n' fixture.tar.gz
+EOF
+cat >"$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+[[ "$#" -ge 3 && "${@: -3:1}" == --output ]] || exit 1
+[[ "${@: -1}" == 'https://github.com/pensarai/apex/releases/download/v1.2.3/fixture.tar.gz' ]] || exit 1
+printf 'fixture asset\n' >"${@: -2:1}"
+EOF
+chmod +x "$work/bin/gh" "$work/bin/curl"
+
+formula="$work/fixture.rb"
+fixture_sha=f0dad327e22e8cddc2e8057cf16d9b16ea6e36e87d31f46ee4d5943c69609c4f
+wrong_sha=$(printf '0%.0s' {1..64})
+cat >"$formula" <<EOF
+class Apex < Formula
+  version "1.2.3"
+  url "https://github.com/pensarai/apex/releases/download/v1.2.3/fixture.tar.gz"
+  sha256 "$fixture_sha"
+end
+EOF
+PATH="$work/bin:$PATH" expect_reject wrong-sha256 \
+  "fixture.tar.gz: formula sha256 $wrong_sha, downloaded file $fixture_sha" \
+  replace_first "$fixture_sha" "$wrong_sha"
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures case(s) failed" >&2
