@@ -197,13 +197,21 @@ for i in "${!assets[@]}"; do
   asset_pids+=("$!")
 done
 
+if $has_checksums; then
+  verify_attestation "$work/checksums.txt" "$work/checksums-cache" 2>"$work/checksums.log" &
+  checksums_pid=$!
+fi
+
 for i in "${!asset_pids[@]}"; do
   wait "${asset_pids[$i]}" || failures=$((failures + $?))
   cat "$work/asset-$i.log"
 done
 
 if $has_checksums; then
-  if verify_attestation "$work/checksums.txt" "$work/checksums-cache"; then
+  checksums_status=0
+  wait "$checksums_pid" || checksums_status=$?
+  cat "$work/checksums.log" >&2
+  if [[ "$checksums_status" -eq 0 ]]; then
     echo "OK   checksums.txt attestation"
   else
     fail "checksums.txt: gh attestation verify failed"

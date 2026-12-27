@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs scripts/check-formula.sh against broken copies of Formula/apex.rb and
-# fails unless it rejects each one. The wrong-sha256 case uses a local release
-# fixture.
+# fails unless it rejects each one. Uses a local release fixture to test hashes
+# and checksum attestations.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -73,14 +73,37 @@ expect_reject two-versions "expected one version line" \
 mkdir "$work/bin"
 cat >"$work/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-[[ "$*" == 'release view v1.2.3 --repo pensarai/apex --json assets --jq .assets[].name' ]] || exit 1
-printf '%s\n' fixture.tar.gz
+if [[ "$*" == 'release view v1.2.3 --repo pensarai/apex --json assets --jq .assets[].name' ]]; then
+  printf '%s\n' fixture.tar.gz
+  if [[ "${CHECKSUMS_MODE:-absent}" != absent ]]; then
+    printf '%s\n' checksums.txt
+  fi
+elif [[ "$1 $2" == 'attestation verify' && "${CHECKSUMS_MODE:-absent}" != absent ]]; then
+  case "${3##*/}" in
+    fixture.tar.gz) [[ "${XDG_CACHE_HOME##*/}" == cache ]] ;;
+    checksums.txt)
+      [[ "${XDG_CACHE_HOME##*/}" == checksums-cache ]] || exit 1
+      if [[ "$CHECKSUMS_MODE" == failing ]]; then
+        echo 'fixture attestation error' >&2
+        exit 42
+      fi
+      ;;
+    *) exit 1 ;;
+  esac
+else
+  exit 1
+fi
 EOF
 cat >"$work/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 [[ "$#" -ge 3 && "${@: -3:1}" == --output ]] || exit 1
-[[ "${@: -1}" == 'https://github.com/pensarai/apex/releases/download/v1.2.3/fixture.tar.gz' ]] || exit 1
-printf 'fixture asset\n' >"${@: -2:1}"
+case "${@: -1}" in
+  https://github.com/pensarai/apex/releases/download/v1.2.3/fixture.tar.gz)
+    printf 'fixture asset\n' >"${@: -2:1}" ;;
+  https://github.com/pensarai/apex/releases/download/v1.2.3/checksums.txt)
+    printf '%s  fixture.tar.gz\n' "$FIXTURE_SHA" >"${@: -2:1}" ;;
+  *) exit 1 ;;
+esac
 EOF
 chmod +x "$work/bin/gh" "$work/bin/curl"
 
@@ -97,6 +120,24 @@ EOF
 PATH="$work/bin:$PATH" expect_reject wrong-sha256 \
   "fixture.tar.gz: formula sha256 $wrong_sha, downloaded file $fixture_sha" \
   replace_first "$fixture_sha" "$wrong_sha"
+
+for mode in absent present failing; do
+  status=0
+  PATH="$work/bin:$PATH" CHECKSUMS_MODE="$mode" FIXTURE_SHA="$fixture_sha" \
+    "$check" "$formula" >"$work/$mode.out" 2>&1 || status=$?
+  case "$mode" in
+    absent) expected_status=0; expected_message='checksums.txt: not in the release' ;;
+    present) expected_status=0; expected_message='OK   checksums.txt attestation' ;;
+    failing) expected_status=1; expected_message='FAIL: checksums.txt: gh attestation verify failed' ;;
+  esac
+  if [[ "$status" -eq "$expected_status" ]] && grep -qF -- "$expected_message" "$work/$mode.out"; then
+    echo "checked checksums attestation ($mode)"
+  else
+    echo "WRONG RESULT checksums attestation ($mode): expected status $expected_status and '$expected_message', got status $status" >&2
+    cat "$work/$mode.out" >&2
+    failures=$((failures + 1))
+  fi
+done
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures case(s) failed" >&2
